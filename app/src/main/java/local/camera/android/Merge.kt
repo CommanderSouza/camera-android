@@ -43,6 +43,9 @@ object Merge {
         work(true)
     }
 
+    /** One picture as it is, for when the merging fails. */
+    fun one(yuv: Yuv): Bitmap = retry { half -> bitmap(yuv, half) }
+
     fun bitmap(yuv: Yuv, half: Boolean = false): Bitmap {
         val width = if (half) yuv.width / 2 else yuv.width
         val height = if (half) yuv.height / 2 else yuv.height

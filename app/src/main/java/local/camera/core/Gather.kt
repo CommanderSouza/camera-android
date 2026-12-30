@@ -20,6 +20,12 @@ class Gather<P : AutoCloseable, F : AutoCloseable>(private val copy: (P, Long, E
     }
     private val waiting = ArrayDeque<Pair<Long, P>>()
     private var order: Order<F>? = null
+    private var pictures = 0
+    private var results = 0
+    private var latest: Exposure? = null
+
+    /** What came since the last [begin], to find out what a camera does. */
+    val told: String @Synchronized get() = "$pictures pictures, $results results, $count kept, last $latest"
 
     /** How many of the series are there. */
     val count: Int @Synchronized get() = order?.found?.size ?: 0
@@ -28,12 +34,16 @@ class Gather<P : AutoCloseable, F : AutoCloseable>(private val copy: (P, Long, E
     @Synchronized
     fun begin(exposures: List<Exposure>) {
         order = Order(exposures)
+        pictures = 0
+        results = 0
     }
 
     /** The sensor made the picture of [time] with [exposure]. Returns what it should be set to from now on, if that changes. */
     @Synchronized
     fun made(time: Long, exposure: Exposure): Exposure? {
         made[time] = exposure
+        results++
+        latest = exposure
         return match()
     }
 
@@ -44,6 +54,7 @@ class Gather<P : AutoCloseable, F : AutoCloseable>(private val copy: (P, Long, E
             picture.close()
             return null
         }
+        pictures++
         waiting += time to picture
         return match().also { while (waiting.size > HELD) waiting.removeFirst().second.close() }
     }

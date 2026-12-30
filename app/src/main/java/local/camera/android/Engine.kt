@@ -76,7 +76,8 @@ import java.util.concurrent.TimeUnit
 sealed interface Event {
     /** The picture is being made now. */
     data object Click : Event
-    data class Saved(val uri: Uri?, val video: Boolean) : Event
+    /** [plain]: it was to be made of several pictures, and is only one. */
+    data class Saved(val uri: Uri?, val video: Boolean, val plain: Boolean = false) : Event
     data class Failed(val video: Boolean) : Event
 }
 
@@ -128,7 +129,10 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
     }
 
     /** Photos are made of a series of pictures. */
-    private val inSeries: Boolean get() = state.value.let { it.can.series && (it.mode == Mode.Night || it.mode == Mode.Photo && settings.hdr) }
+    private val inSeries: Boolean get() = state.value.let { !noSeries && it.can.series && (it.mode == Mode.Night || it.mode == Mode.Photo && settings.hdr) }
+
+    /** The camera gave no pictures for a series. Photos are taken plainly then, until something else is chosen. */
+    private var noSeries = false
 
     init {
         owner.lifecycle.addObserver(this)
@@ -332,6 +336,7 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
     fun mode(mode: Mode) {
         if (state.value.recording || mode == state.value.mode) return
         cancel()
+        noSeries = false
         states.update { it.copy(mode = mode, manual = Manual()) }
         bind()
     }
@@ -444,6 +449,7 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
             Mode.Photo -> old.hdr != new.hdr || old.wide != new.wide || old.raw != new.raw || old.full != new.full
             Mode.Night -> old.wide != new.wide
         }
+        if (again) noSeries = false
         if (again && !state.value.recording) bind() else flash()
     }
 
@@ -528,7 +534,7 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
                 // The raw one comes by itself
                 if (results.imageFormat == ImageFormat.RAW_SENSOR) return
                 idle()
-                told.tryEmit(Event.Saved(results.savedUri, false))
+                told.tryEmit(Event.Saved(results.savedUri, false, noSeries))
             }
 
             override fun onError(e: ImageCaptureException) {
@@ -570,14 +576,18 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
         val place = if (settings.place) Where.now else null
         Where.ask(context)
         val at = System.currentTimeMillis()
+        val began = SystemClock.elapsedRealtime()
         val taken = try {
             series.take(exposures, night && bound.camera.quiet) { part -> states.update { if (it.work is Work.Taking) it.copy(work = Work.Taking(part)) else it } }
         } finally {
             idle()
         }
+        val what = "${now.mode} on ${bound.camera.id}: wanted ${exposures.size} from ${exposures.first()} to ${exposures.last()}, ${series.told}, ${SystemClock.elapsedRealtime() - began} ms"
         if (taken == null) {
-            told.tryEmit(Event.Failed(false))
-            return
+            Journal.add(context, "$what, no picture")
+            noSeries = true
+            bind()
+            return takePhoto()
         }
         val frames = taken.frames
         val base = frames[if (frames.size == 3 && !night) 1 else 0].exposure
@@ -586,21 +596,33 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
         val about = Shots.About(taken.rotation, now.front && settings.mirror, base.iso, base.time, camera.aperture, camera.focal, camera.equivalent(zoom), at, place)
         val name = Names.photo(at)
         val app = context.applicationContext
+        var plain = frames.size < exposures.size && !night
         Darkroom.develop(app, {
+            val from = SystemClock.elapsedRealtime()
+            val pictures = frames.map { it.yuv }
+            val size = "${pictures[0].width}x${pictures[0].height}"
             val photo = try {
-                val pictures = frames.map { it.yuv }
-                if (!night && pictures.size == 3) Merge.hdr(pictures[0], pictures[1], pictures[2], base) else Merge.night(pictures, base)
+                try {
+                    if (!night && pictures.size == 3) Merge.hdr(pictures[0], pictures[1], pictures[2], base) else Merge.night(pictures, base)
+                } catch (e: Throwable) {
+                    // Better one of them than none
+                    Journal.add(app, "$what, $size not merged", e)
+                    plain = true
+                    Merge.one(pictures[if (pictures.size == 3 && !night) 1 else 0])
+                }
             } finally {
                 frames.forEach(Frame::close)
             }
+            val merged = SystemClock.elapsedRealtime()
+            val large = "${photo.width}x${photo.height}"
             try {
                 Shots.save(app, photo, name, about)
             } finally {
                 photo.recycle()
-            }
+            }.also { Journal.add(app, "$what, $size to $large in ${merged - from} ms, saved in ${SystemClock.elapsedRealtime() - merged} ms") }
         }) { result ->
-            result.onFailure { Log.w(TAG, "Not merged", it) }
-            told.tryEmit(result.fold({ Event.Saved(it, false) }, { Event.Failed(false) }))
+            result.onFailure { Journal.add(app, "$what, not saved", it) }
+            told.tryEmit(result.fold({ Event.Saved(it, false, plain) }, { Event.Failed(false) }))
         }
     }
 

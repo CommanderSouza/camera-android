@@ -17,6 +17,7 @@ android {
         applicationId = "local.camera.android"
         minSdk = 34
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 1
         versionName = "0.1.0"
     }
@@ -34,6 +35,8 @@ android {
         debug {
             // Installs beside the release, never over it.
             applicationIdSuffix = ".debug"
+            // `-Pbuild=test4`, so that a report says which build it is from
+            versionNameSuffix = "-" + (findProperty("build") ?: "debug")
         }
         release {
             isMinifyEnabled = true
@@ -76,4 +79,8 @@ dependencies {
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.83.0")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("com.google.android.material:material:1.14.0")
+    // What only a real Android can tell: its media store and its files (src/androidTest).
+    androidTestImplementation(kotlin("test-junit"))
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

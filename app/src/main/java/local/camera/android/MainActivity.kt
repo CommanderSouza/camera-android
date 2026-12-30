@@ -189,7 +189,7 @@ abstract class CameraActivity(private val locked: Boolean) : ComponentActivity()
     private fun tell(event: Event) {
         when (event) {
             Event.Click -> clicks.tryEmit(Unit)
-            is Event.Saved -> {}
+            is Event.Saved -> if (event.plain) say(getString(R.string.plain_photo))
             is Event.Failed -> say(getString(if (event.video) R.string.no_video else R.string.no_photo))
         }
     }

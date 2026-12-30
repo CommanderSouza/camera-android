@@ -57,6 +57,9 @@ class Series(private val control: () -> CameraControl?, private val restore: () 
     private var rotation = 0
     private val gather = Gather<ImageProxy, Frame>(::Frame)
 
+    /** What the last series was made of. */
+    val told: String get() = gather.told
+
     /** Told of every picture the sensor made. */
     fun seen(result: TotalCaptureResult) {
         val time = result.get(CaptureResult.SENSOR_TIMESTAMP) ?: return

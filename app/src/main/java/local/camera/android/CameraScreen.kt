@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +68,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import local.camera.core.Level
-import local.escale.theme.EscaleTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -107,12 +107,13 @@ private data class Touch(val at: Offset, val number: Int, val lock: Boolean)
 fun CameraScreen(
     state: State, settings: Settings, seen: () -> Seen, level: () -> Level, last: Bitmap?, hands: Hands, snack: SnackbarHostState, locked: Boolean = false, clicks: Flow<Unit> = emptyFlow(),
     open: Boolean = false, preview: @Composable (Modifier) -> Unit,
-) = Box(Modifier.fillMaxSize().background(ScreenColor).systemBarsPadding()) {
+) = Surface(Modifier.fillMaxSize(), color = ScreenColor, contentColor = MaterialTheme.colorScheme.onSurface) { Box(Modifier.systemBarsPadding()) {
     var byHand by rememberSaveable { mutableStateOf(open) }
     if (!state.idle && state.work !is Work.Taking && byHand) byHand = false
     // The nearest way round
     var angle by remember { mutableFloatStateOf(0f) }
-    val quarter by remember { derivedStateOf { level().quarter } }
+    val held by rememberUpdatedState(level)
+    val quarter by remember { derivedStateOf { held().quarter } }
     LaunchedEffect(quarter) {
         val by = Math.floorMod(-quarter - angle.roundToInt(), 360)
         angle += if (by > 180) by - 360 else by
@@ -128,7 +129,7 @@ fun CameraScreen(
         BottomRow(state, last, turn, hands)
     }
     SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 168.dp))
-}
+} }
 
 /** One of the buttons on top: in the main colour when it changes something. */
 @Composable
@@ -405,19 +406,16 @@ private fun BottomRow(state: State, last: Bitmap?, turn: Float, hands: Hands) = 
     }
     Shutter(state, hands::shutter)
     if (recording != null) Box(side.background(colors.surfaceBright).clickable(onClick = hands::pause), Alignment.Center) {
-        Sym(if (recording.paused) R.drawable.sym_play_arrow_fill1 else R.drawable.sym_pause, stringResource(if (recording.paused) R.string.resume else R.string.pause), Modifier.rotate(turn))
+        Sym(if (recording.paused) R.drawable.sym_play_arrow_fill1 else R.drawable.sym_pause, stringResource(if (recording.paused) R.string.resume else R.string.pause), Modifier.rotate(turn), colors.onSurfaceVariant)
     } else if (state.flips) Box(side.background(colors.surfaceBright).clickable(state.idle, onClick = hands::flip), Alignment.Center) {
         Sym(R.drawable.sym_cameraswitch, stringResource(if (state.front) R.string.to_back else R.string.to_front), Modifier.rotate(turn), colors.onSurfaceVariant)
     } else Box(side)
 }
 
-/** As round as Escale's corners: a circle at the roundest, a square at the squarest. */
-private val roundness: Int @Composable get() = EscaleTheme.corner?.let { (it.value / 24 * 50).roundToInt().coerceIn(0, 50) } ?: 50
-
+/** Round at every roundness of Escale, as the shutter of a camera is. */
 @Composable
 private fun Shutter(state: State, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val outer = RoundedCornerShape(roundness)
     val work = state.work
     val stops = work is Work.Recording || work is Work.Waiting
     val about = stringResource(when {
@@ -429,10 +427,10 @@ private fun Shutter(state: State, onClick: () -> Unit) {
     val enabled = state.idle || stops
     Box(contentAlignment = Alignment.Center) {
         val ring = if (state.mode == Mode.Video) colors.error else colors.primary
-        Surface(onClick, Modifier.size(80.dp).semantics { contentDescription = about }, enabled, outer, Color.Transparent, border = BorderStroke(4.dp, if (enabled) ring else colors.outlineVariant)) {
+        Surface(onClick, Modifier.size(80.dp).semantics { contentDescription = about }, enabled, CircleShape, Color.Transparent, border = BorderStroke(4.dp, if (enabled) ring else colors.outlineVariant)) {
             Box(contentAlignment = Alignment.Center) {
                 val size by animateFloatAsState(if (stops) 32f else 60f)
-                Box(Modifier.size(size.dp).clip(if (stops) MaterialTheme.shapes.small else outer).background(if (enabled) ring else colors.outlineVariant), Alignment.Center) {
+                Box(Modifier.size(size.dp).clip(if (stops) RoundedCornerShape(8.dp) else CircleShape).background(if (enabled) ring else colors.outlineVariant), Alignment.Center) {
                     if (state.mode == Mode.Night && !stops) Sym(R.drawable.sym_bedtime, null, tint = if (enabled) colors.onPrimary else colors.onSurfaceVariant)
                 }
             }

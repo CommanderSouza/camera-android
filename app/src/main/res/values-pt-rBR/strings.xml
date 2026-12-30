@@ -49,6 +49,7 @@
     <string name="to_front">Para a câmera frontal</string>
     <string name="to_back">Para a câmera traseira</string>
     <string name="no_photo">Não foi possível tirar a foto</string>
+    <string name="plain_photo">Só saiu uma foto simples. O motivo está em Configurações > O que as câmeras oferecem</string>
     <string name="no_video">Não foi possível salvar o vídeo</string>
     <string name="no_app">Nenhum app consegue abrir isto</string>
     <string name="nothing_by_hand">Esta câmera ajusta tudo sozinha</string>

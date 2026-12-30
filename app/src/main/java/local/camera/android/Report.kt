@@ -30,6 +30,9 @@ object Report {
             appendLine()
             appendLine("WHAT THE APP MAKES OF IT")
             attempt { choices(context, manager) }
+            appendLine()
+            appendLine("THE LAST HDR AND NIGHT PHOTOS")
+            Journal.list(context).ifEmpty { listOf("none yet") }.forEach(::appendLine)
             for (id in manager.cameraIdList) {
                 appendLine()
                 attempt { camera(manager, id, null) }
@@ -67,7 +70,7 @@ object Report {
         // Large tables, which are told below in a way that can be read
         val aside = setOf(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP.name, CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION.name)
         for (key in about.keys.sortedBy { it.name }) {
-            if (key.name in aside) continue
+            if (key.name in aside || "andatory" in key.name) continue
             attempt { appendLine("${key.name.removePrefix("android.")} = ${say(key.name, about.get(key))}") }
         }
         attempt { about.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)?.let { sizes("sizes", it) } }

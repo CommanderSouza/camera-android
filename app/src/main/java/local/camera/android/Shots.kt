@@ -14,6 +14,8 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
+import android.system.Os
+import android.system.OsConstants
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -50,8 +52,8 @@ object Shots {
         val query = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${FileColumns.MEDIA_TYPE} IN (?, ?) AND ${FileColumns.OWNER_PACKAGE_NAME} = ? AND ${FileColumns.MIME_TYPE} <> ?")
             putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(FileColumns.MEDIA_TYPE_IMAGE.toString(), FileColumns.MEDIA_TYPE_VIDEO.toString(), context.packageName, DNG))
-            putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(FileColumns.DATE_ADDED, FileColumns._ID))
-            putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+            // Not as columns and a direction, which Android gives to the last column only
+            putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, "${FileColumns.DATE_ADDED} DESC, ${FileColumns._ID} DESC")
             putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
         }
         return context.contentResolver.query(collection, columns, query, null)?.use {
@@ -92,6 +94,8 @@ object Shots {
         try {
             (resolver.openFileDescriptor(uri, "rw") ?: throw IOException("Not opened")).use { opened ->
                 ParcelFileDescriptor.AutoCloseOutputStream(opened.dup()).use { if (!bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)) throw IOException("Not encoded") }
+                // ExifInterface reads from where the file was left, which is its end
+                Os.lseek(opened.fileDescriptor, 0, OsConstants.SEEK_SET)
                 ExifInterface(opened.fileDescriptor).describe(bitmap, about)
             }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)

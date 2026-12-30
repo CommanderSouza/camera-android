@@ -49,6 +49,7 @@
     <string name="to_front">To the front camera</string>
     <string name="to_back">To the back camera</string>
     <string name="no_photo">The photo could not be taken</string>
+    <string name="plain_photo">Only a plain photo came out. Settings > What the cameras offer says why</string>
     <string name="no_video">The video could not be saved</string>
     <string name="no_app">No app can open this</string>
     <string name="nothing_by_hand">This camera sets everything by itself</string>
