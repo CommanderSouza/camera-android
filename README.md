@@ -4,7 +4,7 @@ Camera takes photos and videos. It is made for everyday use with [Escale](https:
 has its look, and is tuned for the Nothing Phone (2), though it runs on any phone with Android 14 or newer. In Portuguese it is
 called *Câmera*.
 
-<!-- screenshot -->
+<img src="docs/screenshot.png" alt="Camera: taking a photo, a photo with HDR, and one with settings by hand" width="720">
 
 ## Features
 

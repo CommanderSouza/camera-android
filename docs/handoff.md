@@ -9,8 +9,7 @@ Nothing Phone (2). The names are proposals: *Camera* (*Câmera*), `local.camera.
 ## Before it can be used
 
 1. Review, make `main` from the branch.
-2. **Try it on the phone first** (below), above all tests 1 to 4. Ask for the report of test 1: what is only supposed about the phone gets
-   settled by it.
+2. **Try it on the phone** (below), above all tests 1 to 5.
 3. Make the release key (`~/.secrets/camera-android.jks` with the alias `camera`, and `.pass`). Its certificate goes into
    `CompanionApp.Camera` in Escale.
 4. The Disroot and Codeberg repositories, if `tools/release.fish` is to publish there. It is Recorder's, with the name changed.
@@ -42,23 +41,21 @@ debugging, no panorama. The credit is in the README and at the top of each file.
 
 Review most carefully: `Engine.bind` and `open`, `Series`, `Merge.night` and `hdr`, `Cameras.can`, `Phones`.
 
-## The Nothing Phone (2): read, and only supposed
+## The Nothing Phone (2): what it says
 
-Read, in LineageOS's device files for "Pong" (`android_device_nothing_pong`, lineage-24.0) and in the vendor's configuration that they ship:
+From the report of the app itself on his phone (LineageOS, Android 16, 2026-12-30), and from LineageOS's device files where that is said:
 
-- Three cameras, open to every app: 0 main (IMX890, 50 MP, stabilised lens), 1 front (IMX615, 32 MP), 2 ultrawide (S5KJN1, 50 MP).
-- They declare manual control, RAW and focus with flash. 60 pictures a second work up to 4K at the back and 1080p at the front,
-  though the cameras tell apps only of 30: that is `Phones.kt`, and how LineageOS's own camera does it.
-- `ro.camerax.extensions.enabled` is set, but there is no library for them. So no HDR or night from the maker, and this app does its own.
-
-Supposed, until test 1's report is read:
-
-- That the ultrawide comes out as 0.6×. It is worked out from the focal length and the sensor size that the phone gives.
-- That photos have 12.5 MP. "All pixels" shows only if the phone offers larger ones in the ordinary way. CameraX 1.7 has no way to the
-  special mode for the full sensor (`SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION`); if the report has sizes under "all pixels", 50 MP would need
-  Camera2 without CameraX.
-- That the stream for HDR and Night comes at 4096×3072. A phone that gives less makes smaller merged photos.
-- That 2× uses the middle of the sensor (the vendor's files speak of in-sensor zoom), which makes that button worth having.
+- Cameras 0 (main), 1 (front) and 2 (ultrawide) are used, with the buttons 0.6, 1 and 2, and pass over at 1x. 3 and 4 are two of these put together
+  by the maker, without zoom, and are left alone.
+- All three: level 3, manual control, RAW, `sync.maxLatency` 0. ISO 50 to 3200 at the back, and 50 to 800 at the front, where the longest time is 0.28 s.
+- YUV as large as the photos: 4096x3072 (0), 4080x3072 (2), 3280x2464 (1), at 30 a second. So HDR and Night have 12 MP at the back and 8 at the front.
+- **50 MP are there** (8192x6144 at the back, 6560x4928 at the front, as JPEG, YUV and RAW), but only in the special mode
+  `SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION`, which CameraX 1.7 can't ask for. So "All pixels" doesn't show. It would need Camera2 without CameraX.
+- **It tells of 30 pictures a second at most** in ordinary videos, and of 120 to 480 in the slow motion mode. 60 is offered all the same, by `Phones.kt`:
+  LineageOS's own camera does it on this phone, 4K at the back and 1080p at the front. Whether a file really has 60 is test 5.
+- No extensions, so no HDR or night from the maker. Among the maker's own request keys are `com.nothing.camera.rawhdr.enable` and
+  `EnableInsensorZoom`; what they do is not written anywhere, and they are not used.
+- Not known: whether 2x reads the middle of the sensor.
 
 ## Choices
 
@@ -76,6 +73,11 @@ Supposed, until test 1's report is read:
   as before. Either take it into the reference copy in Escale and the other apps, or drop it here before the release.
 - **Round at every roundness**: only Material's switches and progress rings, as in Escale itself. The ends of the sliders, the shutter, the
   lens buttons and the pressed shapes of the symbols follow it.
+- **The shutter is a circle at every roundness.** Ricardo's own exception, since a square doesn't look like one; `docs/look.md` in Escale has it.
+- **A plain photo rather than none.** When the merging fails, one picture of the series is saved; when the camera gives no series, an ordinary photo is
+  taken, and so are the next ones until the mode or HDR is changed. A note says so.
+- **The report ends with a journal** (`Journal`): the last twelve HDR and night photos, what was asked of the camera, what came, how long it took, the memory,
+  and the error with its place in the code. It stays in the app until it is shared.
 - **It stays upright** and turns the symbols, like most cameras.
 - **Other apps can't get a photo from it**: since Android 11, "take a photo" from another app goes to the phone's own camera only.
 - **Gallery is tied to it directly**, so it works without Escale too. The last photo opens there (`local.gallery.action.OPEN`, `path`), on top of
@@ -88,31 +90,36 @@ Ultra HDR and 10-bit video (CameraX has both), QR codes (Escale has its own scan
 
 ## Tested here
 
-**No picture was ever taken with this app, and its preview was never seen.** An emulator without hardware acceleration was all there was: the
-app starts there, finds both cameras and opens them, but it is too slow for CameraX's five seconds, so the preview stays black.
+**The camera itself ran only on Ricardo's phone.** Here an emulator without hardware acceleration was all there
+was: the app starts there, finds both cameras and opens them, but it is too slow for CameraX's five seconds, so its preview stays black.
 
-Run, with JDK and Gradle as `mise.toml` has them:
+Run on 2026-12-30, with JDK and Gradle as `mise.toml` has them:
 
-| Command | Result on 2026-12-30 |
+| Command | Result |
 |---|---|
 | `gradle :app:testDebugUnitTest --tests 'local.camera.core.*'` | 24 pass: lenses and zoom, HDR and night plans, picking a series out of the stream, level, names |
-| `gradle :app:testDebugUnitTest --tests 'local.camera.merge.*'` | 5 pass, though only in a JVM with a stand-in for `Bitmap`; not yet with Robolectric |
-| `gradle :app:assembleDebug` | builds |
-| `gradle :app:recordRoborazziDebug` | **never ran**: Maven Central limited Robolectric's Android from here. Run it first and look at each picture |
+| `gradle :app:testDebugUnitTest --tests 'local.camera.merge.*'` | 5 pass, though only in a JVM with a stand-in for `Bitmap`; never with Robolectric |
+| `gradle :app:connectedDebugAndroidTest` | `ShotsTest`, on that emulator and one test at a time: 4 pass. The newest photo or video comes first, and HDR and Night are merged and saved with their details. The fifth, with pictures of 12 MP, was not finished there |
+| `gradle :app:assembleDebug`, `:app:assembleRelease` | both build; the release, 4 MB and unsigned, was never started |
+| `gradle :app:recordRoborazziDebug` | **never ran**: Maven Central limits Robolectric's Android from here. Run it first, look at each picture, commit them |
 
-The merging was tried with made-up pictures: noise goes down, a shifted series is aligned, and a bracket gets back both ends.
+- **The screens** were looked at on that emulator instead, with a painted view in place of the camera: every screen of `ScreensTest` but the two in
+  Portuguese, light and dark, roundness 0 and 24.
+- **Escale's look** came there from a stand-in for the everyday Escale (`local.escale.android`, with only the theme provider), to a debug build.
+- **The merging** was tried with made-up pictures: noise goes down, a shifted series is aligned, and a bracket gets back both ends.
 
 ## Phone tests
 
-On his Nothing Phone (2), the most important first. After each photo, look at it in Gallery at full size.
+On his Nothing Phone (2), the most important first. After each photo, look at it in Gallery at full size. In his first try, with test 2 of
+2026-12-30, photos without HDR worked with all three lenses, and so did videos.
 
-1. **Settings > What the cameras offer > Share**, and read it against "read, and only supposed" above. Check first: the three cameras, the buttons
-   0.6, 1 and 2, sizes under `all pixels`, `extensions`, and the numbers of 60 pictures a second.
-2. A photo with each lens, and a selfie. Upright, turned to both sides, and upside down: each stands right in Gallery. Zoom slowly from 0.6 to 3 and
+1. **HDR**, indoors with a bright window. A photo comes out at all; the window has something in it and the room is lighter, with no doubled edges.
+   Then something that moves. Note how many seconds "Finishing the photo" stays (a test build is slower than a release). If only a plain photo comes
+   out, the end of *Settings > What the cameras offer* has the reason.
+2. **Night**, in a dark room and outside. Compare with Aperture. Is it sharp by hand? Leave the app at once after a night photo: it is still saved.
+3. The picture beside the shutter: a photo after a video, and a video after a photo, each shows there at once.
+4. A photo with each lens, and a selfie. Upright, turned to both sides, and upside down: each stands right in Gallery. Zoom slowly from 0.6 to 3 and
    back; the change of lens at 1× is short and doesn't jump back and forth.
-3. **HDR**, indoors with a bright window. The window has something in it and the room is lighter, with no doubled edges. Then something that
-   moves. Note how many seconds "Finishing the photo" stays (a test build is slower than a release).
-4. **Night**, in a dark room and outside. Compare with Aperture. Is it sharp by hand? Leave the app at once after a night photo: it is still saved.
 5. Videos at 4K and 1080p, with and without 60 and steadying, back and front. The sound fits, the colours are right, and at 60 the file really has 60
    (`ffprobe`). Read the note on top of the preview if one appears: it says what the phone doesn't do together.
 6. Pause and go on. Press the home button while it records: what there was is saved.
@@ -120,10 +127,10 @@ On his Nothing Phone (2), the most important first. After each photo, look at it
 8. By hand: a time of 1/1000 s and of 2 s (put the phone down), a high and a low ISO, focus from near to far, each white balance. The photo is as the
    preview showed.
 9. Flash off, automatic and on. A selfie with the flash on lights up the screen.
-10. RAW as well: a DNG lies beside the JPEG, and opens in an editor. "All pixels", if it is there.
+10. RAW as well: a DNG lies beside the JPEG, and opens in an editor.
 11. The power button pressed twice, unlocked and locked. Locked: no settings, no older photos, and the last photo asks for the PIN first.
 12. The volume keys as shutter and as zoom; a timer of 3 seconds; the level against a door frame.
-13. Escale's *Camera* widget: the four buttons, and a new photo shows by itself. Change Escale's corners to 0 and to 24: the shutter follows.
+13. Escale's *Camera* widget: the four buttons, and a new photo shows by itself. Change Escale's corners to 0 and to 24: all but the shutter follows.
 14. Turn the camera off in the quick settings, and use it in another app at the same time: the app says so, and goes on when it is free again.
 15. Gallery: the picture beside the shutter opens the photo there, back returns to the camera, and a photo deleted there is gone from that
     corner. Gallery's camera button opens this app.
