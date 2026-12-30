@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A camera from the front, with light on its lens. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFE6FBF6" android:strokeWidth="3.4" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M45.500,37.500l2.600,-4.200a3,3 0,0 1,2.550 -1.400h6.700a3,3 0,0 1,2.550 1.400l2.600,4.200h8a6,6 0,0 1,6 6v23a6,6 0,0 1,-6 6h-32a6,6 0,0 1,-6 -6v-23a6,6 0,0 1,6 -6z" />
+    <path android:pathData="M54,42.500a11.700,11.700 0,1 1,-0.010 0z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="46" android:startY="43" android:endX="62" android:endY="66">
+                <item android:offset="0" android:color="#FF7FE3CF" />
+                <item android:offset="1" android:color="#FF1F9E93" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FF0E2F31" android:pathData="M54,48.400a5.800,5.800 0,1 1,-0.010 0z" />
+    <path android:strokeColor="#99FFFFFF" android:strokeWidth="1.800" android:strokeLineCap="round" android:pathData="M46.300,53.200a8,8 0,0 1,6.500 -6.900" />
+    <path android:fillColor="#FFFFB45C" android:pathData="M68.700,42.500a1.900,1.900 0,1 1,-0.010 0z" />
+</vector>
