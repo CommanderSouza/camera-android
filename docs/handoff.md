@@ -13,6 +13,15 @@ Nothing Phone (2). The names are proposals: *Camera* (*Câmera*), `local.camera.
 3. Make the release key (`~/.secrets/camera-android.jks` with the alias `camera`, and `.pass`). Its certificate goes into
    `CompanionApp.Camera` in Escale.
 4. The Disroot and Codeberg repositories, if `tools/release.fish` is to publish there. It is Recorder's, with the name changed.
+5. Release Camera first, then Escale, whose release only knows it by that certificate. `local.camera.android` can't change after the first release.
+
+| Repository | Branch | Merge |
+|---|---|---|
+| `camera-android` | `duet/camera` | becomes `main`, which GitHub should then show first |
+| `gallery-android` | `duet/gallery-camera` | after `duet/gallery-look`, which it contains; needs nothing of the others |
+| `escale` | `duet/camera` | after `duet/companions` and `duet/router`; `docs/handoff-camera.md` there says what conflicts |
+
+After merging, delete these branches and the three handoff files.
 
 ## The base
 
