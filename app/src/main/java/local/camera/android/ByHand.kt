@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import local.camera.core.Exposure
 import local.camera.core.Exposures
 import local.camera.core.Limits
+import local.escale.theme.EscaleTheme
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -88,17 +92,17 @@ fun ByHand(state: State, now: () -> Seen, hands: Hands) {
                             val steps = remember(limits) { Exposures.times(limits) }
                             Steps(stringResource(R.string.time), steps, steps.nearest(from.time.toDouble()) { it.toDouble() }, slider) { hands.manual(manual.copy(exposure = pick(manual, from, limits, time = it))) }
                         }
-                        TextButton({ hands.manual(manual.copy(exposure = null)) }, enabled = manual.exposure != null) { Text(stringResource(R.string.auto)) }
+                        TextButton({ hands.manual(manual.copy(exposure = null)) }, enabled = manual.exposure != null, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.auto)) }
                     }
                     What.Focus -> {
                         val about = stringResource(R.string.focus)
                         // From far to near; close up, a little makes a great difference
                         var at by remember(manual.focus == null) { mutableFloatStateOf((manual.focus ?: seen.focus ?: 0f) / can.near) }
-                        Slider(at.coerceIn(0f, 1f), {
+                        Slide(at.coerceIn(0f, 1f), about, slider) {
                             at = it
                             hands.manual(manual.copy(focus = it * can.near))
-                        }, slider.semantics { contentDescription = about })
-                        TextButton({ hands.manual(manual.copy(focus = null)) }, enabled = manual.focus != null) { Text(stringResource(R.string.auto)) }
+                        }
+                        TextButton({ hands.manual(manual.copy(focus = null)) }, enabled = manual.focus != null, shape = MaterialTheme.shapes.medium) { Text(stringResource(R.string.auto)) }
                     }
                     What.White -> Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
                         for (white in can.whites) {
@@ -127,8 +131,16 @@ private fun <T> List<T>.nearest(to: Double, value: (T) -> Double): Int = indices
 @Composable
 private fun <T> Steps(name: String, all: List<T>, now: Int, modifier: Modifier, onPick: (T) -> Unit) {
     if (all.size < 2) return
-    Slider(now.toFloat(), { if (it.roundToInt() != now) onPick(all[it.roundToInt()]) }, modifier.semantics { contentDescription = name }, valueRange = 0f..all.lastIndex.toFloat(), steps = all.size - 2)
+    Slide(now.toFloat(), name, modifier, all.lastIndex.toFloat(), all.size - 2) { if (it.roundToInt() != now) onPick(all[it.roundToInt()]) }
 }
+
+/** Material's slider, whose ends follow Escale's roundness. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Slide(value: Float, name: String, modifier: Modifier, most: Float = 1f, steps: Int = 0, onChange: (Float) -> Unit) = Slider(
+    remember(most, steps) { SliderState(value, steps, 0f..most) }.also { it.value = value }, onChange, modifier.semantics { contentDescription = name },
+    track = { SliderDefaults.Track(it, trackCornerSize = EscaleTheme.scaled(8.dp).coerceAtMost(8.dp)) },
+)
 
 val White.text: Int get() = when (this) {
     White.Auto -> R.string.auto

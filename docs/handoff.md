@@ -71,6 +71,11 @@ Supposed, until test 1's report is read:
 - **When settings don't go together** (say 4K, 60 and steadying), the camera is tried with less, in the order steadying, 60, all pixels, RAW, and
   the preview says what was dropped.
 - **Exposures longer than 1/8 s by hand** are shown with more sensitivity instead, so that the preview still moves; the photo gets the real one.
+- **`EscaleTheme.kt` differs from the family's copies in one place**, `escale()`: a debug app follows the Escale that is the home screen, be it a
+  debug one or not. As the file was, a test build beside the everyday Escale took the phone's own colours and corners. Release builds ask
+  as before. Either take it into the reference copy in Escale and the other apps, or drop it here before the release.
+- **Round at every roundness**: only Material's switches and progress rings, as in Escale itself. The ends of the sliders, the shutter, the
+  lens buttons and the pressed shapes of the symbols follow it.
 - **It stays upright** and turns the symbols, like most cameras.
 - **Other apps can't get a photo from it**: since Android 11, "take a photo" from another app goes to the phone's own camera only.
 - **Gallery is tied to it directly**, so it works without Escale too. The last photo opens there (`local.gallery.action.OPEN`, `path`), on top of

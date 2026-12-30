@@ -62,7 +62,7 @@ fun Sym(@DrawableRes id: Int, description: String? = null, modifier: Modifier = 
     Icon(painterResource(id), description, modifier.size(24.dp), tint)
 
 @Composable
-fun SymButton(@DrawableRes id: Int, description: String, enabled: Boolean = true, onClick: () -> Unit) = IconButton(onClick, enabled = enabled) { Sym(id, description) }
+fun SymButton(@DrawableRes id: Int, description: String, enabled: Boolean = true, onClick: () -> Unit) = IconButton(onClick, enabled = enabled, shape = MaterialTheme.shapes.medium) { Sym(id, description) }
 
 /** Escale's screens: surfaceContainer, with a top bar of the same colour that darkens when scrolled. */
 val ScreenColor: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainer
