@@ -57,6 +57,7 @@ class GatherTest {
         assertTrue(gather.complete)
         val used = gather.end()
         assertEquals(listOf(dark, auto, bright), used.map { it.exposure })
+        assertTrue("3 kept" in gather.told)
         checkAllClosed(used)
     }
 

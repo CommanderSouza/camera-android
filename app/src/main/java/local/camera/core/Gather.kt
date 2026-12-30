@@ -23,9 +23,10 @@ class Gather<P : AutoCloseable, F : AutoCloseable>(private val copy: (P, Long, E
     private var pictures = 0
     private var results = 0
     private var latest: Exposure? = null
+    private var kept = 0
 
     /** What came since the last [begin], to find out what a camera does. */
-    val told: String @Synchronized get() = "$pictures pictures, $results results, $count kept, last $latest"
+    val told: String @Synchronized get() = "$pictures pictures, $results results, $kept kept, last $latest"
 
     /** How many of the series are there. */
     val count: Int @Synchronized get() = order?.found?.size ?: 0
@@ -89,6 +90,7 @@ class Gather<P : AutoCloseable, F : AutoCloseable>(private val copy: (P, Long, E
     fun end(): List<F> {
         val order = order ?: return emptyList()
         this.order = null
+        kept = order.found.size
         waiting.forEach { it.second.close() }
         waiting.clear()
         val alike = order.exposures.distinct().size == 1
