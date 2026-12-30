@@ -9,7 +9,7 @@ Nothing Phone (2). The names are proposals: *Camera* (*Câmera*), `local.camera.
 ## Before it can be used
 
 1. Review, make `main` from the branch.
-2. **Try it on the phone** (below), above all tests 1 to 5.
+2. **Try the release build on the phone** (below), above all HDR and Night: only test builds ran there.
 3. Make the release key (`~/.secrets/camera-android.jks` with the alias `camera`, and `.pass`). Its certificate goes into
    `CompanionApp.Camera` in Escale.
 4. The Disroot and Codeberg repositories, if `tools/release.fish` is to publish there. It is Recorder's, with the name changed.
@@ -21,7 +21,7 @@ Nothing Phone (2). The names are proposals: *Camera* (*Câmera*), `local.camera.
 | `gallery-android` | `duet/gallery-camera` | after `duet/gallery-look`, which it contains; needs nothing of the others |
 | `escale` | `duet/camera` | after `duet/companions` and `duet/router`; `docs/handoff-camera.md` there says what conflicts |
 
-After merging, delete these branches and the three handoff files.
+After merging, delete the three handoff files; the branches only when Ricardo says so.
 
 ## The base
 
@@ -99,9 +99,13 @@ Ultra HDR and 10-bit video (CameraX has both), QR codes (Escale has its own scan
 
 ## Tested here
 
-**On Ricardo's phone** (test 2): photos without HDR with all three lenses, and videos. **On an emulator** without hardware acceleration: the release
-build, whose preview runs there, took a plain photo, one with HDR and one with Night from its simulated camera, all upright and with their details. The Night photo was finished after
-the app had been left. How long it takes there says nothing about a phone. A debug build is too slow there for CameraX's five seconds, and its preview stays black.
+**On Ricardo's phone**, with test builds on 2026-12-30, by his own word: photos with all three lenses, videos, HDR, Night, the newest photo or video
+beside the shutter, the round shutter, and Escale's widget with a test Escale. The branch is one line of the journal ahead of the last test build
+(`Gather.told`).
+
+**On an emulator** without hardware acceleration: the release build took a plain photo, one with HDR and one with Night from its simulated camera,
+all upright and with their details; the Night photo was finished after the app had been left. How long it takes there says nothing about a phone.
+A debug build is too slow there for CameraX's five seconds, and its preview stays black.
 
 Run on 2026-12-30, with JDK and Gradle as `mise.toml` has them:
 
@@ -120,8 +124,8 @@ Run on 2026-12-30, with JDK and Gradle as `mise.toml` has them:
 
 ## Phone tests
 
-On his Nothing Phone (2), the most important first. After each photo, look at it in Gallery at full size. In his first try, with test 2 of
-2026-12-30, photos without HDR worked with all three lenses, and so did videos.
+On his Nothing Phone (2), the most important first. After each photo, look at it in Gallery at full size. He has
+seen 1, 2, 3 and the widget of 13 work, a photo with each lens and a video, all with test builds. He didn't go into the details named here.
 
 1. **HDR**, indoors with a bright window. A photo comes out at all; the window has something in it and the room is lighter, with no doubled edges.
    Then something that moves. Note how many seconds "Finishing the photo" stays (a test build is slower than a release). If only a plain photo comes
