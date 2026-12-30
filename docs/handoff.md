@@ -99,8 +99,9 @@ Ultra HDR and 10-bit video (CameraX has both), QR codes (Escale has its own scan
 
 ## Tested here
 
-**The camera itself ran only on Ricardo's phone.** Here an emulator without hardware acceleration was all there
-was: the app starts there, finds both cameras and opens them, but it is too slow for CameraX's five seconds, so its preview stays black.
+**On Ricardo's phone** (test 2): photos without HDR with all three lenses, and videos. **On an emulator** without hardware acceleration: the release
+build, whose preview runs there, took a plain photo, one with HDR and one with Night from its simulated camera, all upright and with their details. The Night photo was finished after
+the app had been left. How long it takes there says nothing about a phone. A debug build is too slow there for CameraX's five seconds, and its preview stays black.
 
 Run on 2026-12-30, with JDK and Gradle as `mise.toml` has them:
 
@@ -108,8 +109,8 @@ Run on 2026-12-30, with JDK and Gradle as `mise.toml` has them:
 |---|---|
 | `gradle :app:testDebugUnitTest --tests 'local.camera.core.*'` | 24 pass: lenses and zoom, HDR and night plans, picking a series out of the stream, level, names |
 | `gradle :app:testDebugUnitTest --tests 'local.camera.merge.*'` | 5 pass, though only in a JVM with a stand-in for `Bitmap`; never with Robolectric |
-| `gradle :app:connectedDebugAndroidTest` | `ShotsTest`, on that emulator and one test at a time: 4 pass. The newest photo or video comes first, and HDR and Night are merged and saved with their details. The fifth, with pictures of 12 MP, was not finished there |
-| `gradle :app:assembleDebug`, `:app:assembleRelease` | both build; the release, 4 MB and unsigned, was never started |
+| `gradle :app:connectedDebugAndroidTest` | `ShotsTest`, on that emulator and one test at a time: all pass. The newest photo or video comes first, and HDR and Night are merged and saved with their details. The fifth merges three of 12 MP and passes too, though it doesn't tell whether at full size or at half |
+| `gradle :app:assembleDebug`, `:app:assembleRelease` | both build; the release has 4 MB and is unsigned |
 | `gradle :app:recordRoborazziDebug` | **never ran**: Maven Central limits Robolectric's Android from here. Run it first, look at each picture, commit them |
 
 - **The screens** were looked at on that emulator instead, with a painted view in place of the camera: every screen of `ScreensTest` but the two in
