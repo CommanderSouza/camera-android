@@ -16,6 +16,7 @@ import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
 import android.system.Os
 import android.system.OsConstants
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -76,7 +77,15 @@ object Shots {
         context.contentResolver.registerContentObserver(MediaStore.AUTHORITY_URI, true, observer)
         trySend(Unit)
         awaitClose { context.contentResolver.unregisterContentObserver(observer) }
-    }.conflate().map { list(context, 1).firstOrNull() }.flowOn(Dispatchers.IO)
+    }.conflate().map {
+        try {
+            list(context, 1).firstOrNull()
+        } catch (e: IllegalArgumentException) {
+            // Just after the phone started its files are not there yet. It is told when they are.
+            Log.w("Shots", "No files yet", e)
+            null
+        }
+    }.flowOn(Dispatchers.IO)
 
     /** What the camera knows of a photo that this app makes itself of several. */
     data class About(
