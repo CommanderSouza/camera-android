@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import local.camera.core.Language
+import local.camera.scan.Kind
 
 enum class Flash { Off, Auto, On }
 
@@ -39,6 +41,10 @@ data class Settings(
     val keys: Keys = Keys.Shutter,
     /** The sound of the shutter. */
     val click: Boolean = true,
+    /** The languages of the translation, by their codes: which one is read, and which one is written. */
+    val from: String? = null,
+    val to: String = Language.ENGLISH,
+    val scan: Kind = Kind.Pdf,
 ) {
     companion object {
         private var known: MutableStateFlow<Settings>? = null
@@ -52,6 +58,7 @@ data class Settings(
                 from.pick("flash", flash), from.getBoolean("hdr", hdr), from.getInt("timer", timer), from.getBoolean("wide", wide), from.getBoolean("raw", raw), from.getBoolean("full", full),
                 from.getBoolean("mirror", mirror), from.getBoolean("place", place), from.getBoolean("grid", grid), from.getBoolean("level", level), from.pick("size", size), from.getBoolean("fast", fast),
                 from.getBoolean("steady", steady), from.getBoolean("sound", sound), from.pick("keys", keys), from.getBoolean("click", click),
+                from.getString("from", null), from.getString("to", to) ?: to, from.pick("scan", scan),
             )
         }
 
@@ -66,7 +73,7 @@ data class Settings(
             flow(context).value = new
             prefs(context).edit().putString("flash", new.flash.name).putBoolean("hdr", new.hdr).putInt("timer", new.timer).putBoolean("wide", new.wide).putBoolean("raw", new.raw).putBoolean("full", new.full)
                 .putBoolean("mirror", new.mirror).putBoolean("place", new.place).putBoolean("grid", new.grid).putBoolean("level", new.level).putString("size", new.size.name).putBoolean("fast", new.fast)
-                .putBoolean("steady", new.steady).putBoolean("sound", new.sound).putString("keys", new.keys.name).putBoolean("click", new.click).apply()
+                .putBoolean("steady", new.steady).putBoolean("sound", new.sound).putString("keys", new.keys.name).putBoolean("click", new.click).putString("from", new.from).putString("to", new.to).putString("scan", new.scan.name).apply()
         }
     }
 }

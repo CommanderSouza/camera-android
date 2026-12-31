@@ -4,7 +4,12 @@ import local.camera.core.Exposure
 import local.camera.core.Limits
 import local.camera.core.Side
 
-enum class Mode { Night, Photo, Video }
+enum class Mode {
+    Night, Photo, Video, Scan, Translate;
+
+    /** These two look at paper and signs: with the cameras at the back, upright and without what belongs to photos. */
+    val reads: Boolean get() = this == Scan || this == Translate
+}
 
 /** Why there is no picture. */
 enum class Trouble { Permission, NoCamera, InUse, Disabled, Failed }
@@ -73,6 +78,8 @@ data class State(
     val merging: Int = 0,
     val trouble: Trouble? = null,
     val dropped: Set<Dropped> = emptySet(),
+    /** The translated picture stands still. */
+    val still: Boolean = false,
 ) {
     val recording: Boolean get() = work is Work.Recording
     val idle: Boolean get() = work == Work.Nothing && trouble == null

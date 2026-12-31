@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -56,6 +57,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.material3.CircularProgressIndicator
 
 @Composable
 fun Sym(@DrawableRes id: Int, description: String? = null, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
@@ -66,6 +70,9 @@ fun SymButton(@DrawableRes id: Int, description: String, enabled: Boolean = true
 
 /** Escale's screens: surfaceContainer, with a top bar of the same colour that darkens when scrolled. */
 val ScreenColor: Color @Composable get() = MaterialTheme.colorScheme.surfaceContainer
+
+/** The main colour for lines over the preview, which is mostly darker than they are: the light one of the two, by day and by night. */
+val OnView: Color @Composable get() = MaterialTheme.colorScheme.run { if (primary.luminance() > inversePrimary.luminance()) primary else inversePrimary }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,7 +151,9 @@ fun Choices(labels: List<String>, selected: Int, modifier: Modifier = Modifier, 
             val end = if (i == labels.lastIndex) outer else inner
             val shape = RoundedCornerShape(start.topStart, end.topEnd, end.bottomEnd, start.bottomStart)
             ToggleButton(
-                i == selected, { onSelect(i) }, Modifier.weight(1f).height(40.dp), shapes = ToggleButtonShapes(shape, shape, shape), contentPadding = PaddingValues(horizontal = 8.dp),
+                i == selected, { onSelect(i) }, Modifier.weight(if (labels.size > 4) label.length + 4f else 1f).height(40.dp), shapes = ToggleButtonShapes(shape, shape, shape),
+                // Many get their room by the length of their names
+                contentPadding = PaddingValues(horizontal = if (labels.size > 4) 2.dp else 8.dp),
                 colors = ToggleButtonDefaults.colors(containerColor = color),
             ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
@@ -165,6 +174,10 @@ fun Act(text: String, @DrawableRes icon: Int?, modifier: Modifier = Modifier, ma
     }
     if (main) Button(onClick, size, enabled, shape, content = content) else FilledTonalButton(onClick, size, enabled, shape, content = content)
 }
+
+/** Something is under way. In a picture for the tests it stands still, or drawing it would never end. */
+@Composable
+fun Busy(size: Dp) = if (LocalInspectionMode.current) CircularProgressIndicator({ 0.7f }, Modifier.size(size), strokeWidth = 3.dp) else CircularProgressIndicator(Modifier.size(size), strokeWidth = 3.dp)
 
 /** An empty screen, as Escale's: an icon, a line, and a button for the next step. */
 @Composable

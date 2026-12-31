@@ -106,6 +106,20 @@ object Shots {
         }
     }
 
+    /** Saves a picture of the screen, about which a camera knows nothing. */
+    fun save(context: Context, bitmap: Bitmap, name: String): Uri {
+        val resolver = context.contentResolver
+        val uri = resolver.insert(photos, values("$name.jpg", "image/jpeg").apply { put(MediaStore.MediaColumns.IS_PENDING, 1) }) ?: throw IOException("No place for it")
+        try {
+            (resolver.openOutputStream(uri) ?: throw IOException("Not opened")).use { if (!bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)) throw IOException("Not encoded") }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            return uri
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+    }
+
     private fun ExifInterface.describe(bitmap: Bitmap, about: About) {
         val at = Instant.ofEpochMilli(about.taken).atZone(ZoneId.systemDefault())
         val time = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.ROOT).format(at)

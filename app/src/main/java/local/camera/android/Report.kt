@@ -31,7 +31,7 @@ object Report {
             appendLine("WHAT THE APP MAKES OF IT")
             attempt { choices(context, manager) }
             appendLine()
-            appendLine("THE LAST HDR AND NIGHT PHOTOS")
+            appendLine("THE LAST HDR AND NIGHT PHOTOS, PAGES AND TRANSLATIONS")
             Journal.list(context).ifEmpty { listOf("none yet") }.forEach(::appendLine)
             for (id in manager.cameraIdList) {
                 appendLine()

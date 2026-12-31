@@ -28,6 +28,7 @@ import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
 import androidx.camera.core.SessionConfig
@@ -67,7 +68,12 @@ import local.camera.core.Exposure
 import local.camera.core.Exposures
 import local.camera.core.Lens
 import local.camera.core.Names
+import local.camera.core.Page
 import local.camera.core.Side
+import local.camera.core.Steady
+import local.camera.scan.Finder
+import local.camera.translate.Look
+import org.fairscan.imageprocessing.Quad
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -79,6 +85,8 @@ sealed interface Event {
     /** [plain]: it was to be made of several pictures, and is only one. */
     data class Saved(val uri: Uri?, val video: Boolean, val plain: Boolean = false) : Event
     data class Failed(val video: Boolean) : Event
+    /** A photo for the pages of a scan: how far it has to be turned to be upright, and the lens, as `Scans.add` wants them. */
+    class Paper(val photo: ByteArray, val turned: Int, val lens: Pair<Float, Float>?) : Event
 }
 
 /**
@@ -94,6 +102,14 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
 
     private val seeing = MutableStateFlow(Seen())
     val seen: StateFlow<Seen> = seeing.asStateFlow()
+
+    private val sheet = MutableStateFlow<Quad?>(null)
+
+    /** The corners of the page in the preview, from 0 to 1. */
+    val page: StateFlow<Quad?> = sheet.asStateFlow()
+
+    /** The degrees that the camera's picture is turned from the upright phone. */
+    val turned: Int get() = bound?.camera?.info?.sensorRotationDegrees ?: 90
 
     private val told = MutableSharedFlow<Event>(extraBufferCapacity = 8)
     val events: SharedFlow<Event> = told.asSharedFlow()
@@ -161,6 +177,7 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
             val manager = context.getSystemService(CameraManager::class.java)
             cameras = provider.availableCameraInfos.mapNotNull { info -> runCatching { Camera(info, manager) }.onFailure { Log.w(TAG, "A camera without a description", it) }.getOrNull() }
         }
+        if (state.value.mode.reads) states.update { it.copy(front = false) }
         val sides = listOf(false, true).associateWith { front -> Side.of(cameras.map { it.sensor }, front) }
         val front = if (sides[state.value.front] != null) state.value.front else !state.value.front
         val side = sides[front] ?: return trouble(Trouble.NoCamera)
@@ -177,6 +194,7 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
     override fun onStop(owner: LifecycleOwner) {
         cancel()
         recording?.stop()
+        states.update { it.copy(still = false) }
     }
 
     override fun onDestroy(owner: LifecycleOwner) {
@@ -193,8 +211,8 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
         val now = state.value
         val can = camera.can(settings)
         val video = now.mode == Mode.Video
-        states.update { it.copy(can = can, dropped = emptySet(), locked = false, bias = 0, torch = false) }
-        val still = !video && !inSeries
+        states.update { it.copy(can = can, dropped = emptySet(), locked = false, bias = 0, torch = false, still = false) }
+        val still = now.mode == Mode.Photo && !inSeries
         val wanted = Plan(settings.raw && can.raw && still, settings.full && can.full && still, video && settings.fast && can.fast, video && settings.steady && can.steady)
         release()
         // With each one that fails, a little less; the last is what every phone does
@@ -222,13 +240,15 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
         bound?.status?.removeObserver(watcher)
         bound = null
         seeing.value = Seen()
+        sheet.value = null
+        held = null
         provider?.unbindAll()
     }
 
     private fun open(provider: ProcessCameraProvider, camera: Camera, plan: Plan): Bound {
         val now = state.value
         val video = now.mode == Mode.Video
-        val shape = AspectRatioStrategy(if (video || settings.wide) AspectRatio.RATIO_16_9 else AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO)
+        val shape = AspectRatioStrategy(if (video || settings.wide && !now.mode.reads) AspectRatio.RATIO_16_9 else AspectRatio.RATIO_4_3, AspectRatioStrategy.FALLBACK_RULE_AUTO)
         val turned = turn
         val preview = Preview.Builder().setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(shape).build()).build()
         preview.setSurfaceProvider { requests.value = it }
@@ -249,6 +269,17 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
                 movie = VideoCapture.Builder(recorder.build()).setVideoStabilizationEnabled(plan.steady).setTargetRotation(turned)
                     .setMirrorMode(if (settings.mirror) MirrorMode.MIRROR_MODE_ON_FRONT_ONLY else MirrorMode.MIRROR_MODE_OFF).build()
                 cases += movie
+            }
+            now.mode == Mode.Translate -> {}
+            now.mode == Mode.Scan -> {
+                val small = ResolutionSelector.Builder().setAspectRatioStrategy(shape).setResolutionStrategy(ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
+                // Upright as the screen is, whichever way the phone is held
+                stream = ImageAnalysis.Builder().setResolutionSelector(small).setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888).setTargetRotation(Surface.ROTATION_0).build()
+                stream.setAnalyzer(looker, look())
+                val large = ResolutionSelector.Builder().setAspectRatioStrategy(shape).setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY).build()
+                photo = ImageCapture.Builder().setResolutionSelector(large).setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).setJpegQuality(Shots.QUALITY).setTargetRotation(turned).build()
+                cases += stream
+                cases += photo
             }
             inSeries -> {
                 val large = ResolutionSelector.Builder().setAspectRatioStrategy(shape).setResolutionStrategy(ResolutionStrategy(Size(4096, 3072), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build()
@@ -312,7 +343,8 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
     /** Sets what is set by hand, or leaves it to the camera. */
     private fun apply() {
         val bound = bound ?: return
-        val (exposure, focus, white) = state.value.manual
+        val (exposure, own, white) = state.value.manual
+        val focus = own ?: held?.now
         val locked = state.value.locked
         bound.control.applyCamera2InteropAsync {
             clearAllCaptureRequestOptions()
@@ -337,7 +369,8 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
         if (state.value.recording || mode == state.value.mode) return
         cancel()
         noSeries = false
-        states.update { it.copy(mode = mode, manual = Manual()) }
+        states.update { it.copy(mode = mode, manual = Manual(), front = it.front && !mode.reads) }
+        states.update { it.copy(side = Side.of(cameras.map { camera -> camera.sensor }, it.front) ?: it.side, zoom = if (mode.reads) it.zoom.coerceAtLeast(1f) else it.zoom) }
         bind()
     }
 
@@ -380,6 +413,10 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
         if (now.locked || now.bias != 0) {
             states.update { it.copy(locked = false) }
             bias(0)
+            apply()
+        }
+        if (held != null) {
+            held = null
             apply()
         }
         val point = SurfaceOrientedMeteringPointFactory(width.toFloat(), height.toFloat()).createPoint(x, y)
@@ -432,7 +469,7 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
             else -> Surface.ROTATION_0
         }
         bound?.photo?.targetRotation = turn
-        bound?.stream?.targetRotation = turn
+        if (state.value.mode != Mode.Scan) bound?.stream?.targetRotation = turn
         // A video that has begun stays as it is
         if (recording == null) bound?.video?.targetRotation = turn
     }
@@ -448,6 +485,7 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
             Mode.Video -> old.size != new.size || old.fast != new.fast || old.steady != new.steady || old.mirror != new.mirror
             Mode.Photo -> old.hdr != new.hdr || old.wide != new.wide || old.raw != new.raw || old.full != new.full
             Mode.Night -> old.wide != new.wide
+            Mode.Scan, Mode.Translate -> false
         }
         if (again) noSeries = false
         if (again && !state.value.recording) bind() else flash()
@@ -455,6 +493,8 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
 
     private fun flash() {
         val photo = bound?.photo ?: return
+        // A flash would shine back from the paper; there is a light instead
+        if (state.value.mode == Mode.Scan) return
         val own = state.value.can.flash
         val screen = screenFlash
         when {
@@ -480,6 +520,8 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
             now.work is Work.Waiting -> cancel()
             now.work is Work.Recording -> recording?.stop()
             !now.idle || bound == null -> {}
+            now.mode == Mode.Translate -> states.update { it.copy(still = !it.still) }
+            now.mode == Mode.Scan -> takePage()
             else -> job = owner.lifecycleScope.launch {
                 for (left in settings.timer downTo 1) {
                     states.update { it.copy(work = Work.Waiting(left)) }
@@ -545,6 +587,86 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
         }
         if (photo.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG) photo.takePicture(to("dng", Shots.DNG), to("jpg", "image/jpeg"), context.mainExecutor, callback)
         else photo.takePicture(to("jpg", "image/jpeg"), context.mainExecutor, callback)
+    }
+
+    private fun takePage() {
+        val bound = bound ?: return
+        val photo = bound.photo ?: return
+        states.update { it.copy(work = Work.Taking()) }
+        val side = state.value.side
+        val zoom = side?.lenses?.find { it.id == bound.camera.id }?.let { ratio(state.value.zoom, it) } ?: 1f
+        val lens = bound.camera.sensor.takeIf { it.focal > 0 && it.width > 0 }?.let { it.focal * zoom to it.width }
+        photo.takePicture(context.mainExecutor, object : ImageCapture.OnImageCapturedCallback() {
+            override fun onCaptureStarted() = click()
+
+            override fun onCaptureSuccess(image: ImageProxy) {
+                val bytes = image.use { taken -> taken.planes[0].buffer.let { from -> ByteArray(from.remaining()).also(from::get) } }
+                idle()
+                told.tryEmit(Event.Paper(bytes, image.imageInfo.rotationDegrees, lens))
+            }
+
+            override fun onError(e: ImageCaptureException) {
+                Log.w(TAG, "No page", e)
+                idle()
+                told.tryEmit(Event.Failed(false))
+            }
+        })
+    }
+
+    /** Looks for a page in the preview. */
+    private fun look() = object : ImageAnalysis.Analyzer {
+        private val steady = Steady()
+        private var broken = false
+
+        override fun analyze(image: ImageProxy): Unit = image.use {
+            if (broken) return
+            val found = try {
+                Finder.of(context).find(it.toBitmap(), quick = true)
+            } catch (e: Throwable) {
+                // Without its libraries it can still take the photo
+                Log.w(TAG, "No page can be looked for", e)
+                broken = true
+                null
+            }
+            val turned = it.imageInfo.rotationDegrees
+            sheet.value = steady.next(found?.let { page -> Page.turn(page.corners, turned) })
+        }
+    }
+
+    /**
+     * Where the lens stays while a text is held: at which distance it was, in dioptres, when the text had [scale] on [anchor].
+     */
+    private class Held(val anchor: Long, val from: Float, val scale: Float, val now: Float, val at: Long)
+
+    private var held: Held? = null
+    private var smooth = 0f
+
+    /**
+     * Follows the text that is being translated with the lens, as a search for the focus would blur it and lose it: a text that gets
+     * larger comes nearer, and by as much. After Offline Translator. A touch hands the focus back to the camera.
+     */
+    fun follow(look: Look) {
+        if (state.value.mode != Mode.Translate || look.state != Look.State.Held || look.scale <= 0) return
+        val near = state.value.can.near
+        val old = held
+        if (near <= 0) return
+        smooth = if (old == null || old.anchor != look.anchor) look.scale else smooth + 0.2f * (look.scale - smooth)
+        val now = SystemClock.elapsedRealtime()
+        val new = when {
+            old == null -> {
+                val seen = seeing.value
+                Held(look.anchor, seen.focus?.takeIf { !seen.focusing } ?: return, smooth, seen.focus, now)
+            }
+            // Another text, but the phone is where it was
+            old.anchor != look.anchor -> Held(look.anchor, old.now, smooth, old.now, now)
+            else -> {
+                val to = (old.from * smooth / old.scale).coerceIn(0f, near)
+                if (kotlin.math.abs(to - old.now) < 0.15f || now - old.at < 100) return
+                Held(old.anchor, old.from, old.scale, to, now)
+            }
+        }
+        held = new
+        if (new.now != old?.now) apply()
     }
 
     private fun idle() = states.update { if (it.work is Work.Taking) it.copy(work = Work.Nothing) else it }
@@ -671,5 +793,6 @@ class Engine(private val context: Context, private val owner: LifecycleOwner, mo
 
         // Never shut down, as the camera still calls while it closes
         val worker: Executor = Executors.newSingleThreadExecutor { Thread(it, "camera") }
+        val looker: Executor = Executors.newSingleThreadExecutor { Thread(it, "pages") }
     }
 }

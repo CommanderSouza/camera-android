@@ -33,7 +33,7 @@ private fun Pick(title: String, icon: Int, labels: List<String>, selected: Int, 
 }
 
 @Composable
-fun SettingsScreen(settings: Settings, can: Can, change: ((Settings) -> Settings) -> Unit, onReport: () -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(settings: Settings, can: Can, change: ((Settings) -> Settings) -> Unit, onLanguages: () -> Unit, onReport: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val askPlace = rememberLauncherForActivityResult(RequestMultiplePermissions()) { if (true in it.values) change { s -> s.copy(place = true) } }
     val askSound = rememberLauncherForActivityResult(RequestMultiplePermissions()) { if (true in it.values) change { s -> s.copy(sound = true) } }
@@ -58,6 +58,9 @@ fun SettingsScreen(settings: Settings, can: Can, change: ((Settings) -> Settings
                 val may = context.has(permission.RECORD_AUDIO)
                 SwitchLine(stringResource(R.string.sound), null, settings.sound && may, R.drawable.sym_mic) { on -> if (on && !may) askSound.launch(arrayOf(permission.RECORD_AUDIO)) else change { it.copy(sound = on) } }
             }
+        }
+        Section(stringResource(R.string.translate)) {
+            row { Line(stringResource(R.string.languages), stringResource(R.string.languages_text), R.drawable.sym_translate, onClick = onLanguages) }
         }
         Section(stringResource(R.string.on_screen)) {
             row { SwitchLine(stringResource(R.string.grid), stringResource(R.string.grid_text), settings.grid, R.drawable.sym_grid_3x3) { on -> change { it.copy(grid = on) } } }

@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Only for a setting that is off: where a photo was taken. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Only for the language packs of Translate, and only when one is asked for. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A library for videos asks for this one and never needs it. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -68,6 +73,10 @@
 
         <service
             android:name=".Darkroom$Open"
+            android:exported="false" />
+        <!-- Keeps the app running while a language pack is downloaded. -->
+        <service
+            android:name="local.camera.translate.Packs$Open"
             android:exported="false" />
 
         <receiver
