@@ -25,6 +25,7 @@ English, but "it shouldnt be limited to these"; and "Make it possible to downloa
 | `scan/Scans` | The pages that are not saved yet, kept in `files/scan`: the photo, what to do with it (`pages.txt`), and what came of it |
 | `core/Pdf` | Writes a PDF with one picture to a page. FairScan uses pdfbox-android for that, which is far larger |
 | `scan/ScanScreen` | Looking through pages, corners, saving |
+| `android/Teller` | The notes at the bottom: one at a time, each goes by itself, or with the section or screen it is about |
 | `translate/` (Rust) | A thin layer over David Ventura's `translator-rs`, which his Offline Translator is made of: reads, translates, follows the picture, draws |
 | `translate/Native`, `Live` | That library from Kotlin; `Live` is open only while the section is |
 | `translate/TranslateView` | The preview with the translations, in a texture of its own; turned as the phone is held, with `core/Turned` |
@@ -60,13 +61,23 @@ Review most carefully: `Engine.follow`, `TranslateView` (surfaces and threads), 
 - **Text in a PDF** that can be searched, which FairScan has with Tesseract: left out, since nobody asked. `translate/` could do it.
 - Mozilla also has models that are still being trained ("nightly"); they are left out.
 
+## Found on the phone
+
+Ricardo tried a test app of `c81c250` on his Nothing Phone (2) on 2026-12-30. Scan and Translate open there, with Korean into English chosen.
+What Translate reads, and how fast, he hasn't said yet.
+
+- **"Page removed" with its *Undo* never went away**, not even in another section. Material keeps a note with a button until it is touched. Now each note goes
+  after ten seconds, or as soon as another section or screen is open; the same for the notes about the corners and about a saved scan. The files of
+  the removed page go with the note, where before they stayed until the app started anew. `TellerTest` has all of it, and it was seen in the app
+  on an emulator: the note goes by itself, *Undo* brings the page back, and going back to the camera takes note and files away.
+
 ## Tested here
 
-**Nothing of this branch ran on a real phone.** Run on 2026-12-30 and 31, with JDK and Gradle as `mise.toml` has them:
+Run on 2026-12-30 and 31, with JDK and Gradle as `mise.toml` has them:
 
 | Command | Result |
 |---|---|
-| `gradle :app:testDebugUnitTest --tests 'local.camera.core.*'` | all pass: the 24 from before and 13 new ones, for the list of languages, downloads that break off or bring the wrong file, pages, the PDF, and how the picture is turned |
+| `gradle :app:testDebugUnitTest --tests 'local.camera.core.*' --tests '*TellerTest'` | all pass: the 24 from before and 18 new ones, for the notes and what they leave, the list of languages, downloads that break off or bring the wrong file, pages, the PDF, and how the picture is turned |
 | `gradle :app:recordRoborazziDebug` | runs now, 70 pictures, in light and dark, square and round. All new screens were looked at |
 | `gradle :app:connectedDebugAndroidTest`, `ScanTest` | passes on an emulator, one test at a time: a page is found, straightened and made white; each look is saved as PDF and as JPEG and read back; several pages; no page at all |
 | the same with three photos of real pages out of FairScan's repository | all three found; a printed page and a form came out white, a magazine page in colour |
@@ -102,7 +113,7 @@ On his Nothing Phone (2), the most important first.
 7. Airplane mode: everything that was downloaded works.
 8. Ten minutes of Translate: warmth and battery. Go to Photo and back several times: no black preview.
 9. **Scan**: a page on a table. The outline sits on it, the photo is straight and the paper white. Then one in the evening, one on a white table, and a receipt.
-10. Three pages: move, turn, take one away and undo, change the corners of one, each of the four looks. Close the app in between: they are still there.
+10. Three pages: move, turn, take one away and undo, take one away and wait (the note goes after ten seconds) or go to another section (it goes at once), change the corners of one, each of the four looks. Close the app in between: they are still there.
 11. Save as PDF, and open it; as JPEG; and *Save and share* with several pages. PDFs are in `Documents/Scans`, JPEGs in `Pictures/Scans`.
 12. Photo, HDR, Night and video once each, as `Engine` changed around them; and the light in both new sections.
 13. *Settings > Languages*: remove Japanese while Chinese is there. Chinese still works.

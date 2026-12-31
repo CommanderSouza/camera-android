@@ -28,8 +28,6 @@ import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.viewfinder.compose.MutableCoordinateTransformer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -102,7 +100,7 @@ abstract class CameraActivity(private val locked: Boolean) : ComponentActivity()
     private lateinit var engine: Engine
     private val levels = MutableStateFlow(Level(null, 0))
     private val clicks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val snack = SnackbarHostState()
+    private val teller = Teller(lifecycleScope)
     private val transformer = MutableCoordinateTransformer()
     private var over by mutableStateOf(Over.Nothing)
     private val scans by lazy { Scans.of(this) }
@@ -160,9 +158,10 @@ abstract class CameraActivity(private val locked: Boolean) : ComponentActivity()
                     listen(settings.level)
                     onPauseOrDispose { sensors.unregisterListener(this@CameraActivity) }
                 }
+                LaunchedEffect(state.mode, over) { teller.at(place()) }
                 val quiet = state.mode.reads && !locked
                 Box(Modifier.fillMaxSize()) {
-                    CameraScreen(state, settings, { seen.value }, { level.value }, shown, this@CameraActivity, snack, locked, clicks, reading = if (quiet) reading(state, settings) else Reading()) { modifier ->
+                    CameraScreen(state, settings, { seen.value }, { level.value }, shown, this@CameraActivity, teller.snack, locked, clicks, reading = if (quiet) reading(state, settings) else Reading()) { modifier ->
                         if (state.mode == Mode.Translate) Translated(request, opener.live, state.still, engine.turned, quarter, modifier, { looks.value = it }) { view = it }
                         else request?.let { CameraXViewfinder(it, modifier, coordinateTransformer = transformer, onScreenFlashReady = { flash -> engine.screenFlash = flash }, onRelease = { engine.screenFlash = null }) }
                     }
@@ -220,7 +219,7 @@ abstract class CameraActivity(private val locked: Boolean) : ComponentActivity()
                 val pages by scans.pages.collectAsStateWithLifecycle()
                 val busy by scans.busy.collectAsStateWithLifecycle()
                 val name = remember { getString(R.string.scan_name, DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT).format(LocalDateTime.now())) }
-                ScanScreen(pages, busy > 0, settings.scan, name, this, snack, saves, {
+                ScanScreen(pages, busy > 0, settings.scan, name, this, teller.snack, saves, {
                     cornersOf = it.id
                     saves = false
                     over = Over.Corners
@@ -308,9 +307,11 @@ abstract class CameraActivity(private val locked: Boolean) : ComponentActivity()
             Event.Click -> clicks.tryEmit(Unit)
             is Event.Saved -> if (event.plain) say(getString(R.string.plain_photo))
             is Event.Paper -> lifecycleScope.launch {
+                val from = place()
                 try {
                     val page = scans.add(event.photo, event.turned, event.lens)
-                    if (!page.found) say(getString(R.string.no_corners), getString(R.string.corners)) {
+                    // Not over something else that was opened meanwhile
+                    if (!page.found && place() == from) say(getString(R.string.no_corners), getString(R.string.corners)) {
                         cornersOf = page.id
                         over = Over.Corners
                     }
@@ -326,12 +327,10 @@ abstract class CameraActivity(private val locked: Boolean) : ComponentActivity()
         }
     }
 
-    private fun say(text: String, action: String? = null, onAction: () -> Unit = {}) {
-        lifecycleScope.launch {
-            snack.currentSnackbarData?.dismiss()
-            if (snack.showSnackbar(text, action) == SnackbarResult.ActionPerformed) onAction()
-        }
-    }
+    /** The section and what lies over it. */
+    private fun place(): Any = engine.state.value.mode to over
+
+    private fun say(text: String, action: String? = null, onGone: () -> Unit = {}, onAction: () -> Unit = {}) = teller.say(text, place(), action, onGone, onAction)
 
     private suspend fun thumbnail(uri: Uri): Bitmap? = withContext(Dispatchers.IO) { runCatching { contentResolver.loadThumbnail(uri, Size(256, 256), null) }.getOrNull() }
 
@@ -383,7 +382,7 @@ abstract class CameraActivity(private val locked: Boolean) : ComponentActivity()
     override fun remove(page: Page) {
         val at = scans.pages.value.indexOfFirst { it.id == page.id }
         scans.remove(page)
-        say(getString(R.string.page_removed), getString(R.string.reset)) { scans.back(page, at) }
+        say(getString(R.string.page_removed), getString(R.string.reset), { scans.forget(page) }) { scans.back(page, at) }
     }
 
     override fun save(kind: Kind, name: String, share: Boolean) {

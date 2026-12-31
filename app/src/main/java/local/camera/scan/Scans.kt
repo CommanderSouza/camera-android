@@ -148,14 +148,25 @@ class Scans private constructor(private val context: Context) {
         if (from < 0 || to !in old.indices) old else old.toMutableList().apply { add(to, removeAt(from)) }
     }
 
-    /** Its files stay until the app starts anew, so that it can be brought back. */
+    /** Its files stay, so that it can be brought [back], until it is [forget]ten. */
     fun remove(page: Page) = change { old -> old.filterNot { it.id == page.id } }
 
     fun back(page: Page, at: Int) = change { old -> if (old.any { it.id == page.id }) old else old.toMutableList().apply { add(at.coerceIn(0, size), page) } }
 
-    fun clear() = change { emptyList() }
+    /** Takes the files of a page that was removed off the phone. */
+    fun forget(page: Page) {
+        scope.launch(Dispatchers.IO) {
+            one.withLock { if (all.value.none { it.id == page.id }) folder.listFiles { file -> file.name.substringBefore('.') == page.id }?.forEach(File::delete) }
+        }
+    }
 
-    /** What no page needs. */
+    fun clear() {
+        val old = all.value
+        change { emptyList() }
+        old.forEach(::forget)
+    }
+
+    /** What no page needs, such as after the app was closed while a page could still be brought back. */
     private fun clean() {
         val known = all.value.map { it.id }.toSet()
         folder.listFiles { file -> file != list && file.name.substringBefore('.') !in known }?.forEach(File::delete)
