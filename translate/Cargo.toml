@@ -19,11 +19,11 @@ translator-raster = { git = "https://github.com/DavidVentura/translator-rs", rev
 translator-render = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
 translator-translate = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
 translator-live = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
+translator-gpu = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 log = "0.4"
 
 [target.'cfg(target_os = "android")'.dependencies]
-translator-gpu = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
 jni = { version = "0.21", default-features = false }
 android_logger = { version = "0.14", default-features = false }
 

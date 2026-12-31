@@ -90,7 +90,10 @@ class Packs private constructor(private val context: Context) {
     /** Stops the download. What there is of it is kept for the next time. */
     @Synchronized
     fun stop(language: Language) {
-        jobs.remove(language.code)?.cancel()
+        val job = jobs.remove(language.code) ?: return
+        job.cancel()
+        // It ends once the network answers, which can take a while
+        if (states.value[language.code] is Pack.Coming) set(language, Pack.Away)
     }
 
     /** Takes it off the phone, but for what other languages need. */

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use translator_core::api::LanguageCode;
@@ -11,8 +12,10 @@ use translator_core::coords::Quadrant;
 use translator_core::cpu::read_cpu_topology;
 use translator_core::ocr::{DetectedTextBox, OcrSourceSelection, RecognizedTextLine};
 use translator_core::thread_priority::BackgroundPriority;
+pub use translator_gpu::gl_renderer::GlesRenderer;
+use translator_gpu::live_gpu_tick::{frame_from_camera_gray, run_tracker_with_acquire};
 use translator_live::live_session::{LiveOcrHost, LiveRecognizer, LiveTranslator};
-use translator_live::live_tracker_pipeline::LiveTrackerPipeline;
+use translator_live::live_tracker_pipeline::{LiveTrackerPipeline, PlanarTrackerState};
 use translator_ocr::engine::recognize_oriented;
 use translator_ocr::ocr_runtime::{build_still_image, detect_boxes_from_still};
 use translator_ocr::ppocr::{PpocrEngine, PpocrProfile, PpocrRecognizerSpec};
@@ -172,6 +175,8 @@ impl FontProvider for Fonts {
 pub struct Live {
     pub host: Arc<Host>,
     pub pipeline: Arc<LiveTrackerPipeline>,
+    /// The text that was drawn last.
+    followed: AtomicU64,
 }
 
 impl Live {
@@ -181,7 +186,9 @@ impl Live {
         let host = Arc::new(Host::open(wanted)?);
         let pipeline = LiveTrackerPipeline::new(Arc::clone(&host) as Arc<dyn LiveOcrHost>, fonts);
         pipeline.set_languages(&from, &to, false);
-        Ok(Self { host, pipeline })
+        // Dark enough that the letters below don't get in the way
+        pipeline.session().set_overlay_bg([28, 28, 30, 235]);
+        Ok(Self { host, pipeline, followed: AtomicU64::new(u64::MAX) })
     }
 
     /// The texts that are shown now: what was read, and its translation.
@@ -195,4 +202,39 @@ impl Live {
             .map(|(_, text)| (said.get(text.trim()).cloned().unwrap_or_default(), text))
             .collect()
     }
+}
+
+/// What came of [`draw`]: whether there is a new picture, what the reader does (nothing, reading, following a text, lost it), which text it follows, and how much larger that has become.
+#[derive(Default)]
+pub struct Drawn {
+    pub new: bool,
+    pub state: u8,
+    pub anchor: u64,
+    pub scale: f32,
+}
+
+/// Draws one picture of the camera, an external texture, with the translations over it. Without a reader it is only the picture.
+/// `small` is the size at which it reads and follows. On the thread that `painter` was made on, with its context current.
+#[allow(clippy::too_many_arguments)]
+pub fn draw(live: Option<&Live>, painter: &mut GlesRenderer, texture: u32, small: (u32, u32), surface: (u32, u32), to_camera: [f32; 9], to_screen: [f32; 9], at: u64) -> Result<Drawn, String> {
+    let ((w, h), (sw, sh)) = (small, surface);
+    let Some(live) = live else {
+        painter.set_camera_external(texture, to_camera);
+        return Ok(Drawn { new: painter.present_camera(&to_screen, None, w, h, sw, sh), ..Default::default() });
+    };
+    // The letters at half of what the screen has: the rest is hidden by the turning
+    live.pipeline.set_overlay_oversample(0.5 * sw.max(sh) as f32 / w.max(h) as f32);
+    let Some(frame) = frame_from_camera_gray(painter, texture, w, h, to_camera, to_screen) else { return Ok(Drawn::default()) };
+    let told = run_tracker_with_acquire(&live.pipeline, painter, &frame, w, h, sw, sh, to_screen, at).map_err(|e| e.to_string())?;
+    // A text that is found while a picture is being drawn would count as drawn with it, though it wasn't, and never show
+    if live.followed.swap(told.anchor_id, Ordering::Relaxed) != told.anchor_id {
+        painter.set_overlay_baked_version(u64::MAX);
+    }
+    let state = match told.state {
+        PlanarTrackerState::Idle => 0,
+        PlanarTrackerState::Acquiring => 1,
+        PlanarTrackerState::Locked => 2,
+        PlanarTrackerState::Lost => 3,
+    };
+    Ok(Drawn { new: told.composite_bytes > 0, state, anchor: told.anchor_id, scale: told.scale })
 }

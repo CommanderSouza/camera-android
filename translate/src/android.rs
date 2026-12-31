@@ -7,10 +7,9 @@ use jni::JNIEnv;
 use jni::objects::{JByteArray, JClass, JFloatArray, JObjectArray, JString};
 use jni::sys::{jboolean, jint, jlong, jobjectArray};
 use translator_gpu::gl_renderer::GlesRenderer;
-use translator_gpu::live_gpu_tick::{frame_from_camera_gray, run_tracker_with_acquire};
-use translator_live::live_tracker_pipeline::{PlanarTrackerState, TargetMode};
+use translator_live::live_tracker_pipeline::TargetMode;
 
-use crate::{Font, Live, Wanted};
+use crate::{Font, Live, Wanted, draw};
 
 #[link(name = "EGL")]
 unsafe extern "C" {
@@ -187,22 +186,8 @@ pub extern "system" fn Java_local_camera_translate_Native_draw(
         let (mut to_camera, mut to_screen) = ([0f32; 9], [0f32; 9]);
         env.get_float_array_region(&uv, 0, &mut to_camera).map_err(|e| e.to_string())?;
         env.get_float_array_region(&display, 0, &mut to_screen).map_err(|e| e.to_string())?;
-        let (w, h, sw, sh) = (width as u32, height as u32, surface_width as u32, surface_height as u32);
-        let Some(live) = live(pointer) else {
-            painter.set_camera_external(texture as u32, to_camera);
-            return Ok(painter.present_camera(&to_screen, None, w, h, sw, sh) as jboolean);
-        };
-        // The letters at half of what the screen has: the rest is hidden by the turning
-        live.pipeline.set_overlay_oversample(0.5 * sw.max(sh) as f32 / w.max(h) as f32);
-        let Some(frame) = frame_from_camera_gray(painter, texture as u32, w, h, to_camera, to_screen) else { return Ok(0) };
-        let told = run_tracker_with_acquire(&live.pipeline, painter, &frame, w, h, sw, sh, to_screen, at as u64).map_err(|e| e.to_string())?;
-        let state = match told.state {
-            PlanarTrackerState::Idle => 0,
-            PlanarTrackerState::Acquiring => 1,
-            PlanarTrackerState::Locked => 2,
-            PlanarTrackerState::Lost => 3,
-        };
-        env.set_float_array_region(&out, 0, &[state as f32, told.anchor_id as f32, told.scale]).map_err(|e| e.to_string())?;
-        Ok((told.composite_bytes > 0) as jboolean)
+        let drawn = draw(live(pointer), painter, texture as u32, (width as u32, height as u32), (surface_width as u32, surface_height as u32), to_camera, to_screen, at as u64)?;
+        env.set_float_array_region(&out, 0, &[drawn.state as f32, drawn.anchor as f32, drawn.scale]).map_err(|e| e.to_string())?;
+        Ok(drawn.new as jboolean)
     })
 }
