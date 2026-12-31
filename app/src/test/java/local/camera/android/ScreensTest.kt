@@ -9,20 +9,39 @@ import android.graphics.Shader
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import local.camera.core.Download
 import local.camera.core.Exposure
 import local.camera.core.Exposures
+import local.camera.core.Language
+import local.camera.core.Languages
 import local.camera.core.Level
 import local.camera.core.Limits
 import local.camera.core.Sensor
 import local.camera.core.Side
+import local.camera.scan.CornersScreen
+import local.camera.scan.Kind
+import local.camera.scan.PageHands
+import local.camera.scan.ScanScreen
+import local.camera.translate.Choosing
+import local.camera.translate.LanguagesScreen
+import local.camera.translate.Offer
+import local.camera.translate.Pack
+import local.camera.translate.PackHands
+import local.camera.translate.Ready
+import local.camera.translate.Said
+import local.camera.translate.TextsScreen
 import local.escale.theme.EscaleTheme
+import org.fairscan.imageprocessing.Point
+import org.fairscan.imageprocessing.Quad
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +80,11 @@ class ScreensTest(private val dark: Boolean, private val corner: Int) {
         override fun pause() = Unit
         override fun change(how: (Settings) -> Settings) = Unit
         override fun last() = Unit
+        override fun pages(save: Boolean) = Unit
+        override fun languages(choosing: Choosing) = Unit
+        override fun swap() = Unit
+        override fun texts() = Unit
+        override fun keep() = Unit
         override fun settings() = Unit
         override fun allow() = Unit
     }
@@ -93,10 +117,21 @@ class ScreensTest(private val dark: Boolean, private val corner: Int) {
         }
     }
 
-    private fun shoot(file: String, content: @Composable () -> Unit) = captureRoboImage("src/test/screenshots/${file}_$name.png") { EscaleTheme { content() } }
+    private object Paper {
+        /** Lines on white. */
+        val letter: Bitmap by lazy {
+            Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888).also { sheet ->
+                sheet.eraseColor(-1)
+                val ink = Paint().apply { color = 0xFF303030.toInt() }
+                android.graphics.Canvas(sheet).run { for (i in 0..14) drawRect(30f, 40f + i * 22, if (i % 5 == 4) 150f else 270f, 46f + i * 22, ink) }
+            }
+        }
+    }
 
-    private fun camera(file: String, state: State, settings: Settings = Settings(), level: Level = upright, open: Boolean = false, locked: Boolean = false) =
-        shoot(file) { CameraScreen(state, settings, { seen }, { level }, thumbnail, NoHands, SnackbarHostState(), locked, open = open) { View(it) } }
+    private fun shoot(file: String, content: @Composable () -> Unit) = captureRoboImage("src/test/screenshots/${file}_$name.png") { EscaleTheme { CompositionLocalProvider(LocalInspectionMode provides true, content) } }
+
+    private fun camera(file: String, state: State, settings: Settings = Settings(), level: Level = upright, open: Boolean = false, locked: Boolean = false, reading: Reading = Reading()) =
+        shoot(file) { CameraScreen(state, settings, { seen }, { level }, thumbnail, NoHands, SnackbarHostState(), locked, open = open, reading = reading) { View(it) } }
 
     @Test
     fun photo() = camera("photo", still)
@@ -120,7 +155,54 @@ class ScreensTest(private val dark: Boolean, private val corner: Int) {
     fun noPermission() = camera("needs_camera", State(trouble = Trouble.Permission), locked = true)
 
     @Test
-    fun settings() = shoot("settings") { SettingsScreen(Settings(mirror = true), can, {}, {}) {} }
+    fun scan() = camera("scan", still.copy(mode = Mode.Scan), reading = Reading({ sheet }, 3, Paper.letter, true))
+
+    @Test
+    fun translate() = camera("translate", still.copy(mode = Mode.Translate), reading = Reading(from = "Japanese", to = "English", swaps = true, ready = Ready.Soon))
+
+    @Test
+    fun held() = camera("translate_held", still.copy(mode = Mode.Translate, still = true), reading = Reading(from = "Chinese (Simplified Han)", to = "Portuguese", ready = Ready.Yes))
+
+    @Test
+    fun choose() = camera("translate_choose", still.copy(mode = Mode.Translate), reading = Reading(to = "English"))
+
+    @Test
+    fun pages() = shoot("pages") { ScanScreen(List(3) { page.copy(id = "$it") }, false, Kind.Pdf, "Scan", NoPages, SnackbarHostState(), onCorners = {}) {} }
+
+    @Test
+    fun corners() = shoot("corners") { CornersScreen(page, Paper.letter, {}) {} }
+
+    @Test
+    fun languages() {
+        val list = Languages.parse(context.assets.open("languages.txt").bufferedReader().use { it.readText() })
+        val here = mapOf("en" to Pack.Here, "ja" to Pack.Here, "ko" to Pack.Coming(0.4f), "ar" to Pack.Coming(0f), "bg" to Pack.Failed(Download.Why.Network))
+        shoot("languages") { LanguagesScreen(list.all.map { Offer(it, here[it.code] ?: Pack.Away, it.parts.sumOf { part -> part.size }) }, Choosing.To, "ja", NoPacks) {} }
+    }
+
+    @Test
+    fun texts() = shoot("texts") { TextsScreen(listOf(Said("非常口", "Emergency exit"), Said("駐車禁止", "No parking")), {}) {} }
+
+    private object NoPages : PageHands {
+        override fun edit(page: local.camera.core.Page, how: (local.camera.core.Page) -> local.camera.core.Page) = Unit
+        override fun move(page: local.camera.core.Page, by: Int) = Unit
+        override fun remove(page: local.camera.core.Page) = Unit
+        override fun save(kind: Kind, name: String, share: Boolean) = Unit
+        override suspend fun picture(page: local.camera.core.Page): Bitmap? = Paper.letter
+        override suspend fun photo(page: local.camera.core.Page): Bitmap? = Paper.letter
+    }
+
+    private object NoPacks : PackHands {
+        override fun pick(language: Language) = Unit
+        override fun download(language: Language) = Unit
+        override fun stop(language: Language) = Unit
+        override fun remove(language: Language) = Unit
+    }
+
+    private val sheet = Quad(Point(0.15, 0.2), Point(0.82, 0.16), Point(0.9, 0.8), Point(0.1, 0.84))
+    private val page = local.camera.core.Page("1", sheet, 0, local.camera.core.Paint.Color, gray = false, found = true)
+
+    @Test
+    fun settings() = shoot("settings") { SettingsScreen(Settings(mirror = true), can, {}, {}, {}) {} }
 
     @Test
     fun report() = shoot("report") { ReportScreen("Camera 0.1.0\nNothing A065 (Pong), Android 16, API 36\n\nWHAT THE APP MAKES OF IT\nback: buttons [0.6, 1.0, 2.0]\n") {} }
@@ -129,7 +211,7 @@ class ScreensTest(private val dark: Boolean, private val corner: Int) {
     @Config(qualifiers = "pt-rBR-w412dp-h1500dp-xhdpi")
     fun portuguese() {
         if (dark || corner != 24) return
-        shoot("settings_pt") { SettingsScreen(Settings(fast = true), can, {}, {}) {} }
+        shoot("settings_pt") { SettingsScreen(Settings(fast = true), can, {}, {}, {}) {} }
     }
 
     @Test
