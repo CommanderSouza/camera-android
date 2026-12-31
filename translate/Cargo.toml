@@ -1,0 +1,32 @@
+[package]
+name = "camera-translate"
+description = "Reads text in the picture of the camera and draws its translation over it, for Camera"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "translate"
+crate-type = ["cdylib", "rlib"]
+
+# All of it is David Ventura's translator-rs, which his Offline Translator is made with. Without its dictionaries,
+# voices, documents and catalog.
+[dependencies]
+translator-core = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
+translator-ocr = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
+translator-raster = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
+translator-render = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
+translator-translate = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
+translator-live = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+translator-gpu = { git = "https://github.com/DavidVentura/translator-rs", rev = "e0ceb1c17319ab778552e5ff8aa1d1e051e94a3a" }
+jni = { version = "0.21", default-features = false }
+android_logger = { version = "0.14", default-features = false }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
